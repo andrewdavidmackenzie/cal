@@ -95,6 +95,80 @@
             fill: #ff6b6b;
         }
 
+        .country.selected {
+            fill: #f39c12;
+            stroke: #fff;
+            stroke-width: 2px;
+        }
+
+        .country-popup {
+            position: absolute;
+            background: rgba(22, 33, 62, 0.98);
+            border: 2px solid #f39c12;
+            border-radius: 10px;
+            padding: 20px;
+            max-width: 400px;
+            max-height: 500px;
+            overflow-y: auto;
+            z-index: 1001;
+            display: none;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        .country-popup h2 {
+            color: #f39c12;
+            margin-bottom: 15px;
+            font-size: 18px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+
+        .country-popup .month-entry {
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #2a2a4a;
+        }
+
+        .country-popup .month-entry:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .country-popup .month-name {
+            color: #e94560;
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .country-popup .month-text {
+            color: #ccc;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        .country-popup .close-btn {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        .country-popup .close-btn:hover {
+            color: #fff;
+        }
+
+        .country-popup .no-data {
+            color: #888;
+            font-style: italic;
+        }
+
         .tooltip {
             position: absolute;
             background: rgba(22, 33, 62, 0.95);
@@ -138,7 +212,7 @@
 <body>
     <div class="container">
         <h1>World Map Calendar</h1>
-        <p class="instructions">Click a month to highlight countries. Hover over highlighted countries for details.</p>
+        <p class="instructions">Click a month to highlight countries, or click any country to see all recommended months.</p>
 
         <div class="month-selector">
             <button class="month-btn" data-month="january">January</button>
@@ -165,6 +239,12 @@
     <div class="tooltip" id="tooltip">
         <h3 id="tooltip-title"></h3>
         <p id="tooltip-text"></p>
+    </div>
+
+    <div class="country-popup" id="country-popup">
+        <button class="close-btn" id="close-popup">&times;</button>
+        <h2 id="popup-country-name"></h2>
+        <div id="popup-content"></div>
     </div>
 
     <script>
@@ -459,7 +539,13 @@
         // ============================================================
 
         let currentMonth = null;
+        let selectedCountry = null;
         let worldData = null;
+
+        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june',
+                           'july', 'august', 'september', 'october', 'november', 'december'];
+        const monthDisplayNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                                   'July', 'August', 'September', 'October', 'November', 'December'];
 
         const width = document.getElementById('map').clientWidth;
         const height = 600;
@@ -493,7 +579,8 @@
                     .attr('data-name', d => d.properties.name)
                     .on('mouseover', handleMouseOver)
                     .on('mousemove', handleMouseMove)
-                    .on('mouseout', handleMouseOut);
+                    .on('mouseout', handleMouseOut)
+                    .on('click', handleCountryClick);
             })
             .catch(error => {
                 console.error('Error loading map data:', error);
@@ -505,6 +592,9 @@
         document.querySelectorAll('.month-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const month = btn.dataset.month;
+
+                // Close any open country popup
+                closeCountryPopup();
 
                 // Toggle month selection
                 if (currentMonth === month) {
@@ -550,6 +640,82 @@
         function handleMouseOut() {
             tooltip.style('opacity', 0);
         }
+
+        function handleCountryClick(event, d) {
+            // Only handle clicks when no month is selected
+            if (currentMonth) return;
+
+            const countryName = d.properties.name;
+
+            // Collect all months that have data for this country
+            const countryMonths = [];
+            monthNames.forEach((month, index) => {
+                if (monthData[month] && monthData[month][countryName]) {
+                    countryMonths.push({
+                        name: monthDisplayNames[index],
+                        text: monthData[month][countryName]
+                    });
+                }
+            });
+
+            // Update selected country
+            selectedCountry = countryName;
+            svg.selectAll('.country').classed('selected', c => c.properties.name === countryName);
+
+            // Show popup
+            const popup = document.getElementById('country-popup');
+            const popupContent = document.getElementById('popup-content');
+            document.getElementById('popup-country-name').textContent = countryName;
+
+            if (countryMonths.length > 0) {
+                popupContent.innerHTML = countryMonths.map(m => `
+                    <div class="month-entry">
+                        <div class="month-name">${m.name}</div>
+                        <div class="month-text">${m.text}</div>
+                    </div>
+                `).join('');
+            } else {
+                popupContent.innerHTML = '<p class="no-data">No travel recommendations available for this country.</p>';
+            }
+
+            // Position popup near the click
+            const popupWidth = 400;
+            const popupHeight = 300;
+            let left = event.pageX + 20;
+            let top = event.pageY - 50;
+
+            // Keep popup within viewport
+            if (left + popupWidth > window.innerWidth) {
+                left = event.pageX - popupWidth - 20;
+            }
+            if (top + popupHeight > window.innerHeight) {
+                top = window.innerHeight - popupHeight - 20;
+            }
+            if (top < 10) top = 10;
+
+            popup.style.left = left + 'px';
+            popup.style.top = top + 'px';
+            popup.style.display = 'block';
+
+            event.stopPropagation();
+        }
+
+        function closeCountryPopup() {
+            document.getElementById('country-popup').style.display = 'none';
+            selectedCountry = null;
+            svg.selectAll('.country').classed('selected', false);
+        }
+
+        // Close popup when clicking the close button
+        document.getElementById('close-popup').addEventListener('click', closeCountryPopup);
+
+        // Close popup when clicking outside
+        document.addEventListener('click', (event) => {
+            const popup = document.getElementById('country-popup');
+            if (popup.style.display === 'block' && !popup.contains(event.target)) {
+                closeCountryPopup();
+            }
+        });
 
         // Handle window resize
         window.addEventListener('resize', () => {
