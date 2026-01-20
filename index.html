@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>World Map Calendar</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://d3js.org/topojson.v3.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #fff;
+            font-weight: 300;
+        }
+
+        .month-selector {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #16213e;
+            border-radius: 10px;
+        }
+
+        .month-btn {
+            padding: 10px 18px;
+            border: none;
+            background: #0f3460;
+            color: #eee;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+
+        .month-btn:hover {
+            background: #1a5fb4;
+        }
+
+        .month-btn.active {
+            background: #e94560;
+            color: #fff;
+        }
+
+        .map-container {
+            background: #16213e;
+            border-radius: 10px;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        #map {
+            width: 100%;
+            height: 600px;
+        }
+
+        .country {
+            fill: #0f3460;
+            stroke: #1a1a2e;
+            stroke-width: 0.5px;
+            transition: fill 0.2s ease;
+        }
+
+        .country:hover {
+            fill: #1a5fb4;
+        }
+
+        .country.highlighted {
+            fill: #e94560;
+        }
+
+        .country.highlighted:hover {
+            fill: #ff6b6b;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(22, 33, 62, 0.95);
+            border: 1px solid #e94560;
+            border-radius: 6px;
+            padding: 12px 16px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            max-width: 300px;
+            z-index: 1000;
+        }
+
+        .tooltip h3 {
+            color: #e94560;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+
+        .tooltip p {
+            color: #ccc;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        .legend {
+            margin-top: 15px;
+            text-align: center;
+            color: #888;
+            font-size: 13px;
+        }
+
+        .instructions {
+            text-align: center;
+            color: #888;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>World Map Calendar</h1>
+        <p class="instructions">Click a month to highlight countries. Hover over highlighted countries for details.</p>
+
+        <div class="month-selector">
+            <button class="month-btn" data-month="january">January</button>
+            <button class="month-btn" data-month="february">February</button>
+            <button class="month-btn" data-month="march">March</button>
+            <button class="month-btn" data-month="april">April</button>
+            <button class="month-btn" data-month="may">May</button>
+            <button class="month-btn" data-month="june">June</button>
+            <button class="month-btn" data-month="july">July</button>
+            <button class="month-btn" data-month="august">August</button>
+            <button class="month-btn" data-month="september">September</button>
+            <button class="month-btn" data-month="october">October</button>
+            <button class="month-btn" data-month="november">November</button>
+            <button class="month-btn" data-month="december">December</button>
+        </div>
+
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+
+        <p class="legend">Selected month: <span id="current-month">None</span></p>
+    </div>
+
+    <div class="tooltip" id="tooltip">
+        <h3 id="tooltip-title"></h3>
+        <p id="tooltip-text"></p>
+    </div>
+
+    <script>
+        // ============================================================
+        // CONFIGURATION: Add your country data for each month here
+        // ============================================================
+        // Use country names as they appear in the Natural Earth dataset
+        // Common examples: "United States of America", "United Kingdom",
+        // "France", "Germany", "Japan", "China", "Brazil", "Australia", etc.
+
+        const monthData = {
+            january: {
+                "New Zealand": "Height of summer with long sunny days and perfect conditions for exploring landscapes and beaches.",
+                "Australia": "Peak summer with ideal beach weather, vibrant festivals, and perfect conditions for coastal explorations.",
+                "Taiwan": "Pleasant winter temperatures with minimal rain, perfect for hot springs and urban exploration.",
+                "Philippines": "Dry season with perfect beach weather, clear waters for diving, and comfortable temperatures.",
+                "Cambodia": "Peak dry season with comfortable temperatures, clear skies, and perfect conditions for temple exploration.",
+                "Maldives": "Perfect dry season with minimal rainfall, calm seas, and exceptional underwater visibility.",
+                "Thailand": "Ideal cool, dry season with comfortable temperatures and perfect beach conditions nationwide.",
+                "Vietnam": "Perfect dry season with sunny days, comfortable temperatures, for exploring coastal towns, historic sites, and the Mekong Delta.",
+                "Canada": "Winter wonderland with perfect conditions for skiing, snowboarding, and ice festivals across the country.",
+                "United States of America": "Hawaii: Winter whale watching season with pleasant temperatures and good conditions on the leeward sides of islands.",
+                "Mexico": "Perfect dry season with ideal temperatures in beach destinations and comfortable conditions for exploring inland sites.",
+                "Egypt": "Perfect winter conditions with comfortable temperatures for exploring ancient sites, minimal crowds, and ideal Nile cruise weather.",
+                "Costa Rica": "Continued dry season with perfect beach weather, abundant wildlife, and ideal conditions for exploring rainforests and volcanoes.",
+                "United Arab Emirates": "Perfect winter temperatures with Dubai Shopping Festival, outdoor events, and ideal conditions for desert experiences and beach activities.",
+                "South Africa": "Summer with excellent beach conditions, wildlife viewing in Kruger, and perfect weather for exploring Cape Town and the Winelands."
+            },
+            february: {
+                "New Zealand": "Peak summer weather with warm temperatures and ideal conditions for outdoor adventures.",
+                "Australia": "Summer perfection with warm ocean temperatures and great for exploring.",
+                "Taiwan": "Cool but comfortable with Lantern Festival celebrations and blooming plum blossoms.",
+                "Philippines": "Dry season with ideal conditions for island hopping and underwater exploration.",
+                "Cambodia": "Dry season with ideal temperatures for exploring Angkor Wat and other archaeological sites.",
+                "Maldives": "Dry season with peak marine life activity and perfect diving conditions.",
+                "Thailand": "Cool, dry season with ideal conditions for exploring beaches, mountains, and cities.",
+                "Vietnam": "Cool conditions in the north and clear skies perfect for beaches and cultural exploration in central and southern regions.",
+                "United States of America": "Hawaii: Peak whale watching season with pleasant temperatures and gradually declining winter swells.",
+                "Mexico": "Ideal dry season continues with monarch butterfly colonies at their peak and perfect beach conditions.",
+                "Costa Rica": "Peak dry season with excellent weather nationwide, perfect for combining beach time with rainforest exploration and adventure activities.",
+                "United Arab Emirates": "Excellent winter weather with outdoor festivals, perfect temperatures for city exploration, and ideal conditions for water activities.",
+                "China": "Chinese New Year celebrations."
+            },
+            march: {
+                "New Zealand": "Early autumn brings pleasant temperatures, fewer tourists, and beautiful changing landscapes.",
+                "Australia": "Late summer offers comfortable temperatures, fewer crowds, and ideal conditions before the autumn shift.",
+                "Japan": "Early cherry blossom season begins with magical pink landscapes and comfortable temperatures.",
+                "China": "Early spring brings blooming landscapes, comfortable temperatures, and fewer tourists in major sites.",
+                "Taiwan": "Early spring with cherry blossoms beginning to bloom and comfortable temperatures for hiking.",
+                "Philippines": "Last month of peak dry season with perfect beach conditions before temperatures rise.",
+                "Singapore": "Ideal weather, comfortable temperatures, and perfect conditions for exploring.",
+                "Malaysia": "Decreasing rainfall and perfect conditions for exploring both cities and nature.",
+                "Cambodia": "Last month of peak dry season before temperatures rise, ideal for temple exploration and lake visits.",
+                "Maldives": "Excellent conditions with warming waters and abundant marine life.",
+                "Thailand": "Last month of ideal cool weather before the hot season begins, perfect for Songkran preparations.",
+                "Vietnam": "Excellent conditions with ideal temperatures, perfect for exploring coastal attractions and historic sites.",
+                "United States of America": "Hawaii: Excellent conditions with warming temperatures, declining winter swells, and fewer tourists after spring break.",
+                "Malta": "Early spring with comfortable temperatures, blooming wildflowers, and fewer tourists before Easter holidays.",
+                "Spain": "Early spring, festivals like Las Fallas, and perfect temperatures for exploring cities before summer heat.",
+                "Morocco": "Comfortable temperatures, and ideal conditions for exploring cities and Atlas Mountains.",
+                "Egypt": "Excellent spring conditions with comfortable temperatures for desert exploration before the extreme heat of summer.",
+                "Costa Rica": "Excellent dry season conditions with warming temperatures, abundant wildlife, and perfect beach weather.",
+                "United Arab Emirates": "Perfect spring conditions with comfortable temperatures, ideal for exploring cities, desert adventures, and beach activities."
+            },
+            april: {
+                "New Zealand": "Mid-autumn with spectacular foliage, cooler temperatures, and excellent hiking conditions.",
+                "Australia": "Mild autumn weather with perfect conditions for exploring the Outback and northern regions.",
+                "Japan": "Peak cherry blossom season with festivals, perfect temperatures, and spectacular natural beauty.",
+                "South Korea": "Cherry blossom season at its peak with festivals, mild temperatures, and vibrant spring energy.",
+                "China": "Mild temperatures with spring blossoms and ideal conditions for exploring both cities and natural areas.",
+                "Taiwan": "Perfect spring weather with abundant cherry blossoms, tea harvests, and ideal hiking conditions.",
+                "Maldives": "Last month of prime dry season, still excellent for diving.",
+                "Vietnam": "Perfect spring conditions with comfortable temperatures and clear skies.",
+                "United States of America": "Hawaii: Ideal spring conditions with fewer crowds, perfect temperatures, and excellent water clarity for snorkeling.",
+                "Mexico": "Last month of the dry season with warm temperatures, Easter celebrations, and excellent conditions nationwide.",
+                "Ireland": "Spring arrives, mild temperatures, and lengthening daylight hours perfect for exploring countryside.",
+                "United Kingdom": "Spring blossoms, garden displays, and mild temperatures create perfect conditions for exploring both cities and countryside.",
+                "Germany": "Spring blossoms with beer garden season beginning, Easter markets, and pleasant temperatures for city exploration.",
+                "France": "Spring blooms with perfect temperatures, fewer tourists, and ideal conditions for exploring both Paris and countryside regions.",
+                "Hungary": "Spring awakening with blossoms, thermal bath season, and ideal temperatures for exploring Budapest and wine regions.",
+                "Slovenia": "Spring blooms, emerald rivers flowing strongly, and perfect temperatures for exploring.",
+                "Croatia": "Spring awakening with fewer tourists, and ideal temperatures for exploring historic coastal towns.",
+                "Italy": "Spring perfection, ideal temperatures, and fewer crowds at major attractions before summer peak.",
+                "Malta": "Perfect spring conditions with warm temperatures, and excellent conditions for exploring the islands.",
+                "Spain": "Spring festivals with Semana Santa celebrations, comfortable temperatures, and fewer tourists before summer peak.",
+                "Portugal": "Perfect spring conditions, wine country exploration, and ideal temperatures for exploring cities and countryside.",
+                "Morocco": "Spring perfection, comfortable temperatures, and excellent desert conditions before summer heat.",
+                "Egypt": "Last month of ideal spring weather before temperatures rise significantly, perfect for exploring ancient sites with fewer crowds.",
+                "South Africa": "Autumn begins with excellent safari conditions, fewer tourists, perfect wine country weather, and ideal temperatures for exploring Cape Town.",
+                "Turkey": "Spring blooms with tulip festivals in Istanbul, comfortable temperatures, and ideal conditions for exploring ancient sites before summer crowds.",
+                "Costa Rica": "Final month of dry season with perfect weather for exploring volcanoes, beaches, and wildlife reserves.",
+                "Peru": "Beginning of dry season in the Andean highlands, with good conditions for Machu Picchu visits and less rainfall."
+            },
+            may: {
+                "Japan": "Late spring offers lush green landscapes, comfortable temperatures, and fewer tourists.",
+                "South Korea": "Perfect spring weather with lush green mountains and ideal hiking conditions.",
+                "China": "Comfortable temperatures across most regions with lush landscapes and clear mountain views.",
+                "Singapore": "Warm with occasional afternoon showers, excellent for exploring, and enjoying the vibrant cuisine scene.",
+                "Malaysia": "Occasional showers but still excellent for exploration.",
+                "Indonesia": "Beginning of the dry season with perfect conditions for Bali beaches and exploring Java's temples.",
+                "Vietnam": "Excellent conditions with warming temperatures, perfect for beach activities and exploring historic sites.",
+                "Canada": "Spring blooms with warming temperatures, and fewer crowds before peak summer season.",
+                "United States of America": "Perfect late spring conditions with national parks greening up, mild temperatures, and pre-summer crowds. Hawaii: Beginning of dry summer season.",
+                "Fiji": "Start of the dry season with sunny days and ideal conditions for water activities.",
+                "Denmark": "Late spring brings comfortable temperatures, and long daylight hours perfect for exploring cities and countryside.",
+                "Ireland": "Late spring offers increasingly warm days, and perfect conditions for exploring historic sites.",
+                "United Kingdom": "Chelsea Flower Show season with gardens at their peak, comfortable temperatures, and excellent conditions for city and country exploration.",
+                "Poland": "Spring brings comfortable temperatures, and perfect conditions for exploring historic cities.",
+                "Germany": "Perfect spring weather with outdoor festivals, beer gardens in full swing, and ideal conditions for river cruises.",
+                "Netherlands": "Late tulip season with comfortable temperatures, fewer crowds, and excellent conditions for cycling and city exploration.",
+                "Belgium": "Spring perfection, outdoor cafés, and ideal temperatures for exploring historic cities.",
+                "France": "Perfect late spring, optimal wine country visits, and ideal temperatures before summer crowds arrive.",
+                "Austria": "Alpine spring, pre-summer crowds, and perfect conditions for exploring both cities and countryside.",
+                "Hungary": "Late spring perfection with outdoor thermal baths, vibrant café culture, and ideal temperatures for exploring the entire country.",
+                "Slovenia": "Late spring with perfect hiking conditions, Lake Bled at its emerald best, and ideal temperatures for outdoor activities.",
+                "Croatia": "Pre-summer perfection with warming sea temperatures, fewer tourists, and ideal conditions for exploring Adriatic coasts and islands.",
+                "Greece": "Perfect conditions with warm temperatures, and ideal conditions before summer crowds and heat arrive.",
+                "Malta": "Late spring with perfect swimming temperatures beginning, clear skies, and ideal conditions for exploring the entire archipelago.",
+                "Italy": "Perfect late spring, ideal temperatures, and excellent conditions for exploring both cities and countryside before peak crowds.",
+                "Spain": "Perfect conditions with warm temperatures, vibrant festivals, and ideal conditions for exploring both cities and coastal areas.",
+                "Portugal": "Late spring perfection with warm temperatures, fewer tourists, and excellent conditions for beach and city exploration.",
+                "Morocco": "Last month of ideal spring conditions before summer heat arrives, perfect for exploring cities and mountain regions.",
+                "Mauritius": "Beginning of ideal season with perfect temperatures, and excellent conditions for both beach activities and exploring the island.",
+                "South Africa": "Mid-autumn with perfect safari conditions in Kruger, whale watching beginning along the coast, and ideal hiking weather.",
+                "Turkey": "Perfect late spring with comfortable temperatures nationwide, wildflowers in Cappadocia, and ideal conditions for exploring both coasts and inland areas.",
+                "Peru": "Excellent conditions with clear skies in the highlands, ideal for Machu Picchu, Cusco exploration, and trekking."
+            },
+            june: {
+                "South Korea": "Early summer brings vibrant festivals, lush landscapes, and comfortable temperatures before the monsoon.",
+                "Indonesia": "Dry season in full swing with perfect beach weather and ideal conditions for Komodo and Bali exploration.",
+                "Canada": "Beginning of summer with long daylight hours, perfect temperatures, and vibrant outdoor festivals.",
+                "United States of America": "Early summer perfection with long daylight hours, ideal temperatures, and vibrant festivals nationwide. Hawaii: Perfect dry season conditions.",
+                "Fiji": "Warm days, cool evenings and excellent visibility for diving and snorkeling.",
+                "Sweden": "Midsummer celebrations with nearly 24-hour daylight, comfortable temperatures, and vibrant cultural festivities.",
+                "Denmark": "Long daylight hours with Midsummer celebrations, perfect weather for cycling, and ideal conditions for exploring coastal areas.",
+                "Ireland": "Early summer with long daylight hours, vibrant green landscapes, and perfect temperatures for exploring the entire island.",
+                "United Kingdom": "Early summer with perfect garden conditions, outdoor festivals, and ideal temperatures.",
+                "Poland": "Early summer with comfortable temperatures, and perfect conditions for exploring both cities and countryside.",
+                "Germany": "Summer festival season begins with perfect weather for river cruises, and ideal conditions for outdoor exploration.",
+                "Netherlands": "Early summer with pleasant temperatures, vibrant outdoor culture, and perfect conditions for exploring countryside and cities.",
+                "Belgium": "Summer perfection with outdoor festivals, café culture, and ideal conditions for exploring the entire country.",
+                "France": "Early summer with lavender fields beginning to bloom, wine festivals, and perfect temperatures before the August tourist surge.",
+                "Switzerland": "Alpine summer begins with wildflower meadows, perfect hiking conditions, and ideal lake temperatures.",
+                "Austria": "Early summer with alpine meadows in bloom, music festivals beginning, and perfect conditions for mountain exploration.",
+                "Hungary": "Early summer with vibrant café culture, outdoor thermal baths, and perfect temperatures for exploring wine regions.",
+                "Slovenia": "Early summer with perfect alpine hiking, river activities, and ideal temperatures before peak tourist season.",
+                "Croatia": "Early beach season with warm sea temperatures, vibrant coastal towns, and ideal conditions before peak crowds arrive.",
+                "Greece": "Perfect early summer with ideal island-hopping conditions, warm seas, and vibrant cultural festivals.",
+                "Spain": "Early summer with San Juan festivals, perfect beach conditions, and ideal temperatures before the August tourist surge.",
+                "Portugal": "Early summer with Saints' festivals, warm temperatures, and excellent beach conditions before peak tourist season.",
+                "Tanzania": "Beginning of dry season with ideal safari conditions, wildebeest migration, and perfect weather for Kilimanjaro trekking.",
+                "Mauritius": "Excellent conditions with cool, dry weather, perfect for both beach activities and exploring the island's interior.",
+                "Vietnam": "Warm temperatures and clear skies making for perfect beach conditions and ideal exploration of historic towns.",
+                "Peru": "Peak dry season in the highlands with perfect conditions for Inca Trail, Machu Picchu visits, and exploring Cusco and the Sacred Valley."
+            },
+            july: {
+                "Singapore": "Predictable weather patterns with brief afternoon showers, excellent for museum visits, food exploration, and evening entertainment at Marina Bay.",
+                "Malaysia": "Great diving conditions on the east coast with predictable weather patterns.",
+                "Indonesia": "Peak dry season with perfect conditions for climbing volcanoes and exploring the archipelago.",
+                "Canada": "Peak summer with warm temperatures, abundant wildlife, and perfect conditions for exploring national parks.",
+                "United States of America": "Peak summer with Independence Day celebrations, excellent beach conditions, and perfect national park weather. Hawaii: Perfect dry season conditions.",
+                "Fiji": "Ideal conditions with minimal rainfall and comfortable temperatures for exploring.",
+                "Iceland": "Peak summer with 24-hour daylight, mild temperatures, and ideal conditions for exploring the entire island.",
+                "Sweden": "Peak summer with warm temperatures, archipelago boating season, and vibrant outdoor lifestyle.",
+                "Denmark": "Peak summer with warm temperatures, abundant outdoor festivals, and perfect conditions for beach and countryside exploration.",
+                "United Kingdom": "Peak summer with highland games, festivals, and perfect conditions for exploring the remotest parts of the country.",
+                "Poland": "Midsummer with warm temperatures, outdoor festivals, and perfect conditions for exploring lakes and countryside.",
+                "Germany": "Peak summer with warm temperatures, vibrant festival season, and excellent conditions for exploring both cities and nature.",
+                "Netherlands": "Summer with warm temperatures, outdoor events, and perfect conditions for exploring the entire country.",
+                "Tanzania": "Peak dry season with spectacular wildebeest migration river crossings in the Serengeti, and ideal safari conditions throughout.",
+                "Mauritius": "Winter season with cool evenings, minimal rainfall, and excellent conditions for water sports and outdoor activities.",
+                "Peru": "Excellent dry season, ideal trekking conditions, and perfect weather for exploring Cusco and Lake Titicaca."
+            },
+            august: {
+                "Singapore": "Predictable weather with National Day celebrations, cultural festivals, and excellent shopping opportunities nationwide.",
+                "Malaysia": "Independence Day celebrations with excellent conditions throughout.",
+                "Indonesia": "Dry season with perfect conditions for visiting Bali, Komodo, and Raja Ampat.",
+                "Canada": "Summer perfection with warm lakes, vibrant farmers markets, and excellent hiking conditions.",
+                "Fiji": "Peak dry season with ideal beach weather and brilliant underwater visibility.",
+                "Iceland": "Summer with long daylight hours, and excellent hiking conditions.",
+                "Sweden": "Late summer with warm days, perfect for exploring coastal areas and outdoor festivals before autumn begins.",
+                "Denmark": "Summer perfection with warm Baltic Sea temperatures, abundant cultural events, and ideal conditions for exploring the entire country.",
+                "United Kingdom": "Excellent conditions with the Edinburgh Festival, warm temperatures, and perfect hiking weather.",
+                "Poland": "Summer with warm temperatures, outdoor events, and excellent conditions for exploring the entire country.",
+                "Germany": "Summer continues with wine festivals beginning, warm temperatures, and perfect conditions for river cruises and outdoor activities.",
+                "Switzerland": "Perfect alpine summer with spectacular mountain scenery, excellent hiking conditions, and ideal temperatures for exploring lakes and quaint villages.",
+                "Tanzania": "Dry season with peak wildlife viewing, ideal conditions for combining safari with Zanzibar beach time.",
+                "Mauritius": "Excellent winter conditions with comfortable temperatures, and perfect conditions for exploring the entire island.",
+                "Peru": "Dry season with ideal conditions for hiking, archaeological site visits, and exploring Amazonian regions."
+            },
+            september: {
+                "South Korea": "Harvest season brings perfect temperatures, clear skies, and traditional festivals.",
+                "China": "Perfect autumn temperatures with clear skies, harvests, and ideal conditions for exploring.",
+                "Singapore": "Ideal conditions with Mid-Autumn Festival, Formula 1 Night Race, and excellent cultural experiences.",
+                "Malaysia": "Predictable weather patterns and fewer tourists than peak months.",
+                "Indonesia": "Last month of prime dry season with excellent conditions for Bali and Java exploration.",
+                "Canada": "Early autumn with spectacular foliage, comfortable temperatures, and harvest festivals nationwide.",
+                "United States of America": "Hawaii: Perfect shoulder season with fewer tourists, warm waters, and excellent conditions across all islands.",
+                "Fiji": "Last month of peak dry season with ideal conditions before the heat increases.",
+                "Iceland": "Early autumn with Northern Lights beginning to appear, fewer tourists, and vibrant fall colors.",
+                "Denmark": "Early autumn with comfortable temperatures, fewer tourists, harvest festivals, and still-long daylight hours.",
+                "Ireland": "Early autumn brings harvest festivals, mild temperatures, and fewer tourists with still-good conditions for exploring.",
+                "United Kingdom": "Early autumn with harvest celebrations, comfortable temperatures, and cultural events in cities.",
+                "Poland": "Early autumn with comfortable temperatures, and excellent conditions for exploring cities and countryside.",
+                "Germany": "Oktoberfest season begins with wine harvests, pleasant temperatures, and vibrant cultural celebrations.",
+                "Netherlands": "Early autumn with comfortable temperatures, fewer tourists, and excellent cultural events in cities.",
+                "Belgium": "Perfect early autumn with beer festivals, comfortable temperatures, and excellent conditions for exploring historic cities.",
+                "France": "Wine harvest season with perfect temperatures, fewer tourists, and ideal conditions for exploring the entire country.",
+                "Switzerland": "Perfect alpine autumn with spectacular colors, comfortable temperatures, and excellent hiking conditions.",
+                "Austria": "Early autumn with wine harvest festivals, spectacular mountain colors, and perfect temperatures for exploration.",
+                "Hungary": "Wine harvest season with comfortable temperatures, thermal bath season, and excellent conditions for exploring Budapest.",
+                "Slovenia": "Perfect early autumn with wine harvests, spectacular forest colors, and ideal conditions for exploring the entire country.",
+                "Croatia": "Post-summer perfection with warm sea temperatures, significantly fewer tourists, and ideal conditions for coastal exploration.",
+                "Greece": "Perfect post-summer conditions with warm seas, fewer crowds, and ideal temperatures for island exploration.",
+                "Malta": "Perfect autumn with warm sea temperatures, fewer tourists, and ideal conditions for exploring the entire archipelago.",
+                "Italy": "Perfect early autumn with wine and truffle harvests, comfortable temperatures, and ideal conditions with fewer tourists.",
+                "Spain": "Post-summer perfection with warm temperatures, fewer tourists, and wine harvest festivals across the country.",
+                "Portugal": "Early autumn with wine harvests, warm temperatures, and excellent conditions for exploring the entire country.",
+                "Morocco": "Beginning of ideal autumn season with comfortable temperatures, vibrant markets, and perfect desert conditions.",
+                "Tanzania": "Late dry season with excellent wildlife concentration around water sources, ideal conditions for combining safari with beach time.",
+                "Mauritius": "Spring season begins with warming temperatures, continuing excellent conditions for water activities and exploring the island.",
+                "South Africa": "Spring brings excellent wildlife viewing, and perfect conditions nationwide.",
+                "Turkey": "Perfect autumn with comfortable temperatures, fewer tourists, and ideal conditions for exploring Istanbul, Cappadocia, and the Mediterranean coast.",
+                "Vietnam": "Transitioning to better weather as the rainy season begins to ease, with improving conditions for coastal exploration.",
+                "Peru": "Late dry season with comfortable temperatures, fewer tourists at Machu Picchu, and perfect conditions for exploring Lima and coastal areas."
+            },
+            october: {
+                "Japan": "Spectacular autumn foliage creates a canvas of reds and golds with comfortable, crisp temperatures.",
+                "South Korea": "Stunning autumn foliage peaks with crisp air, clear skies, and vibrant cultural activities.",
+                "China": "Golden autumn with spectacular foliage, clear days, comfortable temperatures, and fewer tourists.",
+                "Singapore": "Inter-monsoon period with occasional thunderstorms but overall pleasant conditions, vibrant cultural festivals, and excellent food experiences.",
+                "Malaysia": "Inter-monsoon period with changing weather patterns but still good for travel.",
+                "United States of America": "Hawaii: Excellent fall conditions with warm waters, decreasing crowds, and ideal weather for exploring all islands.",
+                "Ireland": "Mid-autumn with spectacular foliage, cozy pub atmosphere, and fewer tourists across the countryside.",
+                "United Kingdom": "Autumn colors peak with harvest festivals, woodland walks, and perfect conditions for exploring historic sites.",
+                "Belgium": "Mid-autumn with spectacular foliage, chocolate and beer season, and comfortable conditions for exploring cities.",
+                "France": "Fall foliage season with wine tasting, truffle hunting beginning, and ideal temperatures for exploring cities and countryside.",
+                "Hungary": "Mid-autumn with vibrant foliage, thermal bath season in full swing, and perfect conditions for exploring wine regions.",
+                "Slovenia": "Mid-autumn with spectacular forest colors, wine festivals, and perfect conditions for exploring countryside and cities.",
+                "Croatia": "Late season with comfortable temperatures, minimal crowds, and perfect conditions for exploring historic sites.",
+                "Greece": "Late season with pleasant temperatures, significantly fewer tourists, and excellent conditions for cultural explorations.",
+                "Malta": "Late autumn with pleasant temperatures, fewer tourists, and perfect conditions for exploring historic sites.",
+                "Italy": "Truffle and wine season with spectacular countryside colors, fewer tourists, and ideal temperatures for exploring both cities and rural areas.",
+                "Spain": "Autumn colors with mushroom and chestnut season, wine festivals, and perfect temperatures for exploring inland regions.",
+                "Portugal": "Mid-autumn with wine region colors, fewer tourists, and excellent conditions for cultural exploration.",
+                "Morocco": "Perfect autumn conditions with ideal temperatures, vibrant markets, and excellent desert trekking conditions.",
+                "Egypt": "Beginning of winter season with perfect temperatures for exploring ancient sites, comfortable desert conditions, and excellent Nile cruise weather.",
+                "Tanzania": "Last month of dry season with continued excellent wildlife viewing, particularly in the southern and western circuits.",
+                "Mauritius": "Continued excellent spring conditions with warming temperatures, clear visibility for diving, and perfect beach weather.",
+                "South Africa": "Mid-spring with jacaranda blooms in Pretoria, excellent safari conditions, and perfect weather for exploring Cape Town and the Garden Route.",
+                "Turkey": "Spectacular autumn with fall colors, comfortable temperatures, fewer tourists, and excellent conditions for exploring the entire country.",
+                "Vietnam": "Excellent conditions with clear skies and comfortable temperatures, perfect time for exploring Hoi An, Hue, and coastal areas.",
+                "Peru": "Transition season with increasing rainfall in the highlands but still good conditions for coastal areas and northern Peru."
+            },
+            november: {
+                "New Zealand": "Late spring brings flourishing landscapes, mild temperatures, and pre-peak season tranquility.",
+                "Australia": "Spring warmth that is perfect for beach days, pleasant temperatures for exploring.",
+                "Japan": "Late autumn foliage reaches peak brilliance with cool, clear days, and fewer tourists.",
+                "South Korea": "Late autumn colors continue with cool, dry conditions, and fewer tourists.",
+                "Philippines": "Start of the dry season with perfect temperatures, minimal rain, and thriving marine life.",
+                "Cambodia": "Beginning of the dry season with comfortable temperatures and perfect conditions for Angkor Wat.",
+                "Maldives": "Beginning of dry season with excellent conditions returning after monsoon months.",
+                "Thailand": "Cool season begins with perfect temperatures and ideal conditions nationwide.",
+                "Vietnam": "Ideal conditions with clear skies and comfortable temperatures, perfect for exploring ancient sites and beaches.",
+                "United States of America": "Hawaii: Beginning of winter season with increasing north shore swells, perfect for watching pro surfing competitions.",
+                "Morocco": "Excellent autumn conditions with ideal temperatures, fewer tourists, and perfect desert expedition weather.",
+                "Egypt": "Perfect winter conditions with ideal temperatures for exploring ancient sites, and minimal crowds.",
+                "Mauritius": "Last month of ideal conditions before summer heat and cyclone season, with perfect beach weather and clear waters for diving.",
+                "South Africa": "Late spring great for wildlife viewing, and perfect weather for wine country exploration.",
+                "United Arab Emirates": "Beginning of winter season with ideal temperatures, outdoor festivals starting, and excellent conditions for desert safaris and beach activities."
+            },
+            december: {
+                "New Zealand": "Summer with long daylight hours, blooming landscapes, and festive holiday atmosphere.",
+                "Australia": "Summer with hot temperatures, perfect beach conditions and great for explorations.",
+                "Taiwan": "Pleasant winter temperatures, hot spring season begins, and festive holiday atmosphere.",
+                "Philippines": "Perfect dry season continues, cool evenings, and ideal beach conditions.",
+                "Cambodia": "Peak dry season begins with ideal cool temperatures and perfect conditions for temple exploration.",
+                "Maldives": "Peak dry season with holiday festivities, perfect beach conditions, and excellent visibility for diving.",
+                "Thailand": "Cool, dry season and ideal conditions for all activities.",
+                "Vietnam": "Dry season, cool evenings with excellent beach conditions and perfect weather for exploring historic sites.",
+                "Canada": "Winter wonderland begins with Christmas markets, skiing season, and Northern Lights viewing in the north.",
+                "Egypt": "Winter perfection continues with comfortable temperatures for desert exploration, fewer tourists, and festive holiday atmosphere in resort areas.",
+                "Costa Rica": "Prime dry season with ideal temperatures, abundant wildlife viewing, perfect beach conditions, and festive holiday atmosphere.",
+                "United Arab Emirates": "Perfect winter conditions with comfortable temperatures, and ideal weather for exploring cities and attractions.",
+                "South Africa": "Early summer with perfect beach conditions in Cape Town, excellent wildlife viewing in safari regions.",
+                "Peru": "Rainy season begins in the highlands but coastal areas like Lima and northern Peru remain dry and pleasant."
+            }
+        };
+
+        // ============================================================
+        // MAP RENDERING CODE (No need to modify below)
+        // ============================================================
+
+        let currentMonth = null;
+        let worldData = null;
+
+        const width = document.getElementById('map').clientWidth;
+        const height = 600;
+
+        const svg = d3.select('#map')
+            .append('svg')
+            .attr('width', '100%')
+            .attr('height', height)
+            .attr('viewBox', `0 0 ${width} ${height}`);
+
+        const projection = d3.geoNaturalEarth1()
+            .scale(width / 5.5)
+            .translate([width / 2, height / 2]);
+
+        const path = d3.geoPath().projection(projection);
+
+        const tooltip = d3.select('#tooltip');
+
+        // Load and render the map
+        d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+            .then(data => {
+                worldData = data;
+                const countries = topojson.feature(data, data.objects.countries);
+
+                svg.selectAll('.country')
+                    .data(countries.features)
+                    .enter()
+                    .append('path')
+                    .attr('class', 'country')
+                    .attr('d', path)
+                    .attr('data-name', d => d.properties.name)
+                    .on('mouseover', handleMouseOver)
+                    .on('mousemove', handleMouseMove)
+                    .on('mouseout', handleMouseOut);
+            })
+            .catch(error => {
+                console.error('Error loading map data:', error);
+                document.getElementById('map').innerHTML =
+                    '<p style="color: #e94560; text-align: center; padding: 50px;">Error loading map. Please check your internet connection.</p>';
+            });
+
+        // Month button click handlers
+        document.querySelectorAll('.month-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const month = btn.dataset.month;
+
+                // Toggle month selection
+                if (currentMonth === month) {
+                    currentMonth = null;
+                    btn.classList.remove('active');
+                    document.getElementById('current-month').textContent = 'None';
+                } else {
+                    document.querySelectorAll('.month-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentMonth = month;
+                    document.getElementById('current-month').textContent =
+                        month.charAt(0).toUpperCase() + month.slice(1);
+                }
+
+                updateHighlights();
+            });
+        });
+
+        function updateHighlights() {
+            svg.selectAll('.country')
+                .classed('highlighted', d => {
+                    if (!currentMonth || !monthData[currentMonth]) return false;
+                    return Object.keys(monthData[currentMonth]).includes(d.properties.name);
+                });
+        }
+
+        function handleMouseOver(event, d) {
+            const countryName = d.properties.name;
+
+            if (currentMonth && monthData[currentMonth] && monthData[currentMonth][countryName]) {
+                document.getElementById('tooltip-title').textContent = countryName;
+                document.getElementById('tooltip-text').textContent = monthData[currentMonth][countryName];
+                tooltip.style('opacity', 1);
+            }
+        }
+
+        function handleMouseMove(event) {
+            tooltip
+                .style('left', (event.pageX + 15) + 'px')
+                .style('top', (event.pageY - 10) + 'px');
+        }
+
+        function handleMouseOut() {
+            tooltip.style('opacity', 0);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            const newWidth = document.getElementById('map').clientWidth;
+            projection.scale(newWidth / 5.5).translate([newWidth / 2, height / 2]);
+            svg.attr('viewBox', `0 0 ${newWidth} ${height}`);
+            svg.selectAll('.country').attr('d', path);
+        });
+    </script>
+</body>
+</html>
